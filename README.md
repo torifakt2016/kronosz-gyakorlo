@@ -1,0 +1,1 @@
+# kronosz-gyakorlo
