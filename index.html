@@ -85,7 +85,7 @@ const KEY='kronosz-e1';
 const fresh=()=>({name:'',mods:{}});
 let S=fresh();
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.mods)S=x}catch(e){}
-const CLOUD='https://script.google.com/macros/s/AKfycbw8VoVDxRNdg8vLFESQZlD2l2Y00RbzfF8cHG652XmvZpav0eD8ZHV_oFsNnv54HVbr/exec';
+const CLOUD='https://script.google.com/macros/s/AKfycbyIYqUhLtajYnN1ByRAAafB_8pfP-r-Ey93L7a3ZTTB8mQ3CKJe8TZgWfQkiQXHTDWM/exec';
 const LK=KEY+'-login';
 let LOGIN='';try{LOGIN=localStorage.getItem(LK)||''}catch(e){}
 let cloudT=0,lastPushed='',cloudState=LOGIN?'':'';
