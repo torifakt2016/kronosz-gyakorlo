@@ -85,7 +85,20 @@ const KEY='kronosz-e1';
 const fresh=()=>({name:'',mods:{}});
 let S=fresh();
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.mods)S=x}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const CLOUD='https://script.google.com/macros/s/AKfycbw8VoVDxRNdg8vLFESQZlD2l2Y00RbzfF8cHG652XmvZpav0eD8ZHV_oFsNnv54HVbr/exec';
+const LK=KEY+'-login';
+let LOGIN='';try{LOGIN=localStorage.getItem(LK)||''}catch(e){}
+let cloudT=0,lastPushed='',cloudState=LOGIN?'':'';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(LOGIN)schedPush()};
+const nres=st=>Object.values(st.mods).reduce((a,s)=>a+Object.keys(s.res).length,0);
+const normK=s=>String(s||'').toUpperCase().replace(/[^0-9A-ZÁÉÍÓÖŐÚÜŰ_-]/g,'');
+function setCloud(t){cloudState=t;const b=document.getElementById('cloudBtn');if(b)b.textContent=cloudLabel()}
+const cloudLabel=()=>LOGIN?'☁ '+LOGIN+(cloudState?' '+cloudState:''):'☁ Belépés';
+function schedPush(){clearTimeout(cloudT);cloudT=setTimeout(push,2500)}
+async function push(){if(!LOGIN)return;const code=makeCode();if(code===lastPushed)return;setCloud('…');try{const r=await fetch(CLOUD,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:LOGIN,name:S.name,data:code})});const j=await r.json();if(j.ok){lastPushed=code;setCloud('✔')}else setCloud('⚠')}catch(e){setCloud('⚠')}}
+async function pull(k){const r=await fetch(CLOUD+'?k='+encodeURIComponent(k));return await r.json()}
+async function syncOnLoad(){if(!LOGIN)return;try{const j=await pull(LOGIN);if(j.ok&&j.found){const st=readCode(j.data);if(st){if(nres(st)>nres(S)){if(!S.name)st.name=j.name||'';else st.name=S.name;S=st;draft={};try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}lastPushed=j.data;setCloud('✔');render();return}lastPushed=j.data}}setCloud('');push()}catch(e){setCloud('⚠')}}
+
 const MS=id=>S.mods[id]||(S.mods[id]={time:0,res:{}});
 const got=(q,r)=>r.ok.filter(Boolean).length;
 const cls=(q,r)=>!r?'':got(q,r)===q.n?'g':got(q,r)===0?'b':'p';
@@ -116,14 +129,26 @@ function modal(...kids){const m=el('div',{class:'modal',onclick:e=>{if(e.target=
 function codeModal(){const code=makeCode();const msg=el('span',{class:'mut'});const box=el('div',{class:'code',id:'codeOut'},code);
  const m=modal(el('h2',{},'A folytatókódod'),el('p',{},'Másold ki, és küldd el magadnak (vagy a tanárodnak). Ezzel bármelyik gépen onnan folytathatod, ahol abbahagytad. A kód a mostani állást rögzíti, ezért a következő alkalommal kérj újat.'),box,
  el('div',{class:'nav'},el('button',{class:'primary',onclick:()=>{const fb=()=>{const r=document.createRange();r.selectNodeContents(box);getSelection().removeAllRanges();getSelection().addRange(r);msg.textContent='Kijelöltem, másold ki (Ctrl+C).'};try{navigator.clipboard.writeText(code).then(()=>msg.textContent='Vágólapra másolva ✔',fb)}catch(e){fb()}}},'Másolás'),el('button',{onclick:()=>m.remove()},'Bezárás'),msg))}
+function cloudModal(){const err=el('p',{role:'alert',style:'color:var(--no)'});
+ if(LOGIN){const m=modal(el('h2',{},'Be vagy jelentkezve'),el('p',{},'Belépő kódod: ',el('b',{},LOGIN),'. A haladásod automatikusan mentődik. Bármelyik eszközön ugyanezzel a kóddal folytathatod.'),el('div',{class:'nav'},el('button',{class:'primary',onclick:()=>{clearTimeout(cloudT);push().then(()=>m.remove())}},'Mentés most'),el('button',{onclick:()=>{LOGIN='';try{localStorage.removeItem(LK)}catch(e){}setCloud('');m.remove()}},'Kilépés'),el('button',{onclick:()=>m.remove()},'Bezárás')));return}
+ const inp=el('input',{type:'text',placeholder:'pl. KOVACSANNA7',maxlength:40,'aria-label':'Belépő kód',style:'width:100%'});let armed=false;
+ const btn=el('button',{class:'primary',onclick:async()=>{const k=normK(inp.value);if(k.length<4){err.textContent='A kód legalább 4 karakter legyen (betű, szám).';return}
+  btn.disabled=true;err.textContent='Egy pillanat…';
+  try{const j=await pull(k);if(!j.ok)throw 0;
+   if(j.found){const st=readCode(j.data);if(!st){err.textContent='A mentett adat sérült. Válassz másik kódot.';btn.disabled=false;return}
+    if(!armed&&nres(S)&&nres(S)!==nres(st)){armed=true;btn.disabled=false;err.textContent='Ezen a gépen is van haladás, amelyet a mentett állás felülír. Ha biztos vagy benne, kattints még egyszer.';btn.textContent='Felülírás és belépés';return}
+    st.name=S.name||j.name||'';S=st;draft={};practice=null;lastPushed=j.data}
+   LOGIN=k;try{localStorage.setItem(LK,k)}catch(e){}save();setCloud(j.found?'✔':'');m.remove();go({name:'home'});if(!j.found)push()}
+  catch(e){err.textContent='Nem sikerült elérni a mentést. Ellenőrizd az internetkapcsolatot, és próbáld újra.';btn.disabled=false}}},'Belépés');
+ const m=modal(el('h2',{},'Belépés a mentéshez'),el('p',{},'Válassz egy belépő kódot (például a neved és egy szám: ',el('b',{},'KOVACSANNA7'),'). Ha ilyen kód még nincs, új mentés jön létre, ha van, onnan folytatod. Jegyezd meg a kódot, és ne oszd meg másokkal.'),inp,err,el('div',{class:'nav'},btn,el('button',{onclick:()=>m.remove()},'Mégse')))}
 function loadModal(){const ta=el('textarea',{id:'codeIn',placeholder:'Ide illeszd be a kódot…','aria-label':'Folytatókód'});const err=el('p',{role:'alert',style:'color:var(--no)'});let armed=false;
  const btn=el('button',{class:'primary',onclick:()=>{const st=readCode(ta.value);if(!st){err.textContent='Ez a kód hibás vagy hiányos. Ellenőrizd, hogy a teljes kódot másoltad-e be.';return}
   if(!armed&&Object.values(S.mods).some(s=>Object.keys(s.res).length)){armed=true;err.textContent='Ezen a gépen már van mentett állás, amelyet a kód felülír. Ha biztos vagy benne, kattints még egyszer.';btn.textContent='Felülírás és folytatás';return}
   st.name=S.name;S=st;draft={};practice=null;save();m.remove();go({name:'home'})}},'Betöltés');
  const m=modal(el('h2',{},'Folytatás kóddal'),ta,err,el('div',{class:'nav'},btn,el('button',{onclick:()=>m.remove()},'Mégse')))}
 function fig(key,caption='Kép/ábra forrása: Történelem 9. tankönyv (Szent István Társulat)'){const img=el('img',{src:IMG[key],alt:'Illusztráció a feladathoz (kattintásra nagyítható)',tabindex:0});const z=()=>{const m=el('div',{class:'modal zoom',onclick:()=>m.remove()},el('img',{src:IMG[key],alt:'Nagyított kép'}));document.body.append(m)};img.onclick=z;img.onkeydown=e=>{if(e.key==='Enter')z()};return el('figure',{},img,el('figcaption',{},caption))}
-function header(){return el('div',{class:'top'},el('div',{},el('button',{class:'brand serif',onclick:()=>{practice=null;go({name:'home'})}},'🏛 Krónosz gyakorló'),el('button',{onclick:()=>go({name:'report'})},'📋 Mi nem ment?'),el('button',{onclick:codeModal},'🔑 Kód kérése'),el('button',{onclick:loadModal},'▶ Folytatás kóddal')))}
-function home(){const w=el('div',{class:'wrap'},el('div',{class:'hero'},el('h1',{},'Krónosz gyakorló · I. kategória'),el('p',{},'Felkészítő a Savaria-verseny 1. fordulójára (ókor). Hét modul: két kötelező irodalom és öt témakör, mindegyikben esszéhez kapcsolódó tudnivalók és önellenőrző esszéfeladat. Kóddal bármikor folytathatod, és a „Mi nem ment?” listában látod a hibáidat.')));
+function header(){return el('div',{class:'top'},el('div',{},el('button',{class:'brand serif',onclick:()=>{practice=null;go({name:'home'})}},'🏛 Krónosz gyakorló'),el('button',{id:'cloudBtn',onclick:cloudModal},cloudLabel()),el('button',{onclick:()=>go({name:'report'})},'📋 Mi nem ment?'),el('button',{onclick:codeModal},'🔑 Kód kérése'),el('button',{onclick:loadModal},'▶ Folytatás kóddal')))}
+function home(){const w=el('div',{class:'wrap'},el('div',{class:'hero'},el('h1',{},'Krónosz gyakorló · I. kategória'),el('p',{},'Felkészítő a Savaria-verseny 1. fordulójára (ókor). Hét modul: két kötelező irodalom és öt témakör, mindegyikben esszéhez kapcsolódó tudnivalók és önellenőrző esszéfeladat. A „☁ Belépés” gombbal választott belépő kóddal a haladásod automatikusan mentődik, és bármelyik eszközön folytathatod. A „Mi nem ment?” listában látod a hibáidat.')));
  const nm=el('input',{type:'text',value:S.name,placeholder:'A neved (nem kötelező)','aria-label':'Név',maxlength:40,oninput:e=>{S.name=e.target.value;save()}});
  w.append(el('div',{class:'row',style:'justify-content:center;margin-top:12px'},nm));
  const g=el('div',{class:'grid'});for(const m of BANK.filter(x=>!x.parent)){const s=stats(m);g.append(el('div',{class:'card mod',style:'--c:'+m.color},el('div',{class:'ic','aria-hidden':true},m.icon),el('h2',{},m.name),el('p',{},m.sub),el('div',{class:'round'},'📌 '+m.round),
@@ -243,4 +268,5 @@ function render(){clearInterval(tick);save();$('#app').replaceChildren(header(),
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.modal:last-of-type')?.remove()});
 addEventListener('pagehide',save);
 render();
+syncOnLoad();
 </script></body></html>
